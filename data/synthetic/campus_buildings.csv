@@ -1,0 +1,11 @@
+building_id,building_name,building_type,floor_area_sqm,occupancy_capacity,operating_schedule
+B001,Academic Hall 1,academic,12000,800,weekday
+B002,Academic Hall 2,academic,15000,1000,weekday
+B003,Academic Hall 3,academic,10000,700,weekday
+B004,Academic Hall 4,academic,18000,1200,weekday
+B005,Academic Hall 5,academic,9000,600,weekday
+B006,Residence Hall 1,residence,14000,900,24/7
+B007,Residence Hall 2,residence,16000,1100,24/7
+B008,Residence Hall 3,residence,11000,750,24/7
+B009,Central Library,library,8000,500,daily
+B010,Student Centre,student_centre,7000,450,daily
