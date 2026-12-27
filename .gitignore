@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Private and original datasets
+data/raw/
+*.xlsx
+*.xls
+*.csv
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE and OS
+.vscode/
+.DS_Store
+
+# Logs
+*.log
+
+# Frontend dependencies and build output
+node_modules/
+frontend/dist/
+
+# Include required synthetic project datasets
+!data/synthetic/
+!data/synthetic/building_demand.csv
+!data/synthetic/campus_buildings.csv
+!data/synthetic/solar_generation.csv
+!data/processed/
+!data/processed/campus_energy.csv
