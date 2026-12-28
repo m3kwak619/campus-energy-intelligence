@@ -81,10 +81,19 @@ def call_ai_model(messages: list) -> str:
             method="POST",
         )
 
-        with urllib.request.urlopen(request, timeout=90) as response:
-            result = json.loads(response.read().decode("utf-8"))
+        try:
+            with urllib.request.urlopen(request, timeout=90) as response:
+                result = json.loads(response.read().decode("utf-8"))
+
+        except Exception as error:
+            print(
+                f"OpenRouter API error: {type(error).__name__}: {error}",
+                flush=True,
+            )
+            raise
 
         content = result["choices"][0]["message"]["content"]
+        print("OpenRouter raw content:", repr(content), flush=True)
 
         if isinstance(content, list):
             content = "".join(
