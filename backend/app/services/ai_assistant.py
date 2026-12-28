@@ -372,6 +372,12 @@ Your responsibilities:
     answer = clean_response(raw_answer)
 
     if not answer:
+        if question_type == "comparison":
+            return create_comparison_fallback(data)
+
+        if question_type == "scenario_summary":
+            return create_summary_fallback(data)
+
         return FALLBACK_MESSAGE
 
     return answer
