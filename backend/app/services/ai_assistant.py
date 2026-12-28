@@ -122,6 +122,7 @@ def call_ai_model(messages: list) -> str:
     return response.message.content or ""
 
 
+
 def classify_question(user_message: str) -> dict:
     """
     Identify the question type and retrieve the
@@ -130,6 +131,69 @@ def classify_question(user_message: str) -> dict:
 
     message = user_message.lower()
 
+    # Identify scenario IDs mentioned in the question.
+    mentioned_ids = list(dict.fromkeys(
+        item.upper()
+        for item in re.findall(
+            r"\bS\d{3}\b",
+            user_message,
+            re.IGNORECASE,
+        )
+    ))
+
+    # Reject scenario IDs that do not exist.
+    unknown_ids = [
+        scenario_id
+        for scenario_id in mentioned_ids
+        if scenario_id not in SCENARIO_IDS
+    ]
+
+    if unknown_ids:
+        return {
+            "question_type": "invalid_scenario",
+            "data": {
+                "invalid_ids": unknown_ids,
+            },
+        }
+
+    # Retrieve data for questions involving two scenarios.
+    if len(mentioned_ids) == 2:
+        comparison_data = compare_energy_scenarios()
+        scenarios = comparison_data.get("scenarios", [])
+
+        selected_scenarios = [
+            scenario
+            for scenario in scenarios
+            if scenario.get("scenario_id") in mentioned_ids
+        ]
+
+        is_difference_question = any(
+            phrase in message
+            for phrase in [
+                "how much more",
+                "how much less",
+                "difference",
+                "compared with",
+                "compared to",
+            ]
+        )
+
+        if is_difference_question:
+            return {
+                "question_type": "scenario_difference",
+                "data": {
+                    "scenarios": selected_scenarios,
+                },
+            }
+
+        return {
+            "question_type": "scenario_comparison",
+            "data": {
+                "scenarios": selected_scenarios,
+            },
+        }
+
+    # Handle questions about all scenarios.
     is_comparison = any(
         keyword in message
         for keyword in COMPARISON_KEYWORDS
@@ -141,23 +205,16 @@ def classify_question(user_message: str) -> dict:
             "data": compare_energy_scenarios(),
         }
 
-    scenario_match = re.search(
-        r"\bS00[123]\b",
-        user_message,
-        re.IGNORECASE,
-    )
+    # Handle questions about one specific scenario.
+    if len(mentioned_ids) == 1:
+        return {
+            "question_type": "scenario_summary",
+            "data": get_energy_summary(
+                scenario_id=mentioned_ids[0]
+            ),
+        }
 
-    if scenario_match:
-        scenario_id = scenario_match.group(0).upper()
-
-        if scenario_id in SCENARIO_IDS:
-            return {
-                "question_type": "scenario_summary",
-                "data": get_energy_summary(
-                    scenario_id=scenario_id
-                ),
-            }
-
+    # Handle general renewable energy performance questions.
     is_performance_question = any(
         keyword in message
         for keyword in PERFORMANCE_KEYWORDS
@@ -296,6 +353,80 @@ def create_comparison_fallback(data: dict) -> str:
 
     return "\n".join(lines)
 
+
+def create_selected_comparison(data: dict) -> str:
+    """
+    Generate a comparison table for selected scenarios only.
+    """
+
+    scenarios = data.get("scenarios", [])
+
+    if len(scenarios) != 2:
+        return FALLBACK_MESSAGE
+
+    lines = [
+        "## Solar Scenario Comparison",
+        "",
+        "| Scenario | Annual Solar Generation (kWh) | Annual Grid Imports (kWh) | Solar Coverage (%) |",
+        "|---|---:|---:|---:|",
+    ]
+
+    for scenario in scenarios:
+        lines.append(
+            f"| {scenario['scenario_id']} "
+            f"| {float(scenario['annual_solar_generation_kwh']):,.2f} "
+            f"| {float(scenario['annual_grid_import_kwh']):,.2f} "
+            f"| {float(scenario['solar_coverage_pct']):.2f}% |"
+        )
+
+    lines.extend([
+        "",
+        "These results represent a hypothetical campus simulation.",
+    ])
+
+    return "\n".join(lines)
+
+
+def create_scenario_difference(data: dict) -> str:
+    """
+    Calculate the difference in annual solar generation
+    between two selected scenarios using Python.
+    """
+
+    scenarios = data.get("scenarios", [])
+
+    if len(scenarios) != 2:
+        return FALLBACK_MESSAGE
+
+    first, second = scenarios
+
+    first_id = first["scenario_id"]
+    second_id = second["scenario_id"]
+
+    first_generation = float(
+        first["annual_solar_generation_kwh"]
+    )
+
+    second_generation = float(
+        second["annual_solar_generation_kwh"]
+    )
+
+    difference = abs(second_generation - first_generation)
+
+    higher_scenario = (
+        second_id if second_generation > first_generation
+        else first_id
+    )
+
+    return (
+        "## Solar Generation Difference\n\n"
+        f"{higher_scenario} generates "
+        f"{difference:,.2f} kWh/year more solar energy "
+        f"than the other scenario.\n\n"
+        f"- {first_id}: {first_generation:,.2f} kWh/year\n"
+        f"- {second_id}: {second_generation:,.2f} kWh/year\n\n"
+        "These results represent a hypothetical campus simulation."
+    )
 
 
 
@@ -515,6 +646,20 @@ def chat_with_assistant(user_message: str) -> str:
 
         question_type = result["question_type"]
         data = result["data"]
+
+        if question_type == "invalid_scenario":
+            invalid_ids = ", ".join(data["invalid_ids"])
+            return (
+                f"I could not find the following scenario(s) "
+                f"in the simulation dataset: {invalid_ids}. "
+                "Available scenarios are S001, S002, and S003."
+            )
+
+        if question_type == "scenario_comparison":
+            return create_selected_comparison(data)
+
+        if question_type == "scenario_difference":
+            return create_scenario_difference(data)
 
         if question_type == "general":
             try:
