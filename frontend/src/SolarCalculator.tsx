@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 
 // FastAPI backend address.
-const API_BASE_URL = "http://127.0.0.1:8000";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 
 // Request structure expected by the solar calculation API.
 interface SolarRequest {
