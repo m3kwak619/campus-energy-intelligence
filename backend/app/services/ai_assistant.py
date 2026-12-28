@@ -227,8 +227,7 @@ def clean_response(answer: str) -> str:
 
 def create_comparison_fallback(data: dict) -> str:
     """
-    Generate a reliable response directly from Python data
-    if the language model fails to return a valid answer.
+    Generate a reliable comparison table directly from Python data.
     """
 
     scenarios = data.get("scenarios", [])
@@ -237,8 +236,10 @@ def create_comparison_fallback(data: dict) -> str:
         return FALLBACK_MESSAGE
 
     lines = [
-        "Solar Scenario Comparison:",
+        "## Solar Scenario Comparison",
         "",
+        "| Scenario | Annual Solar Generation (kWh) | Annual Grid Imports (kWh) | Solar Coverage (%) |",
+        "|---|---:|---:|---:|",
     ]
 
     for scenario in scenarios:
@@ -257,10 +258,10 @@ def create_comparison_fallback(data: dict) -> str:
         )
 
         lines.append(
-            f"{scenario_id}: "
-            f"Solar generation: {generation:,.0f} kWh/year; "
-            f"Grid imports: {grid_import:,.0f} kWh/year; "
-            f"Solar coverage: {coverage:.2f}%."
+            f"| {scenario_id} "
+            f"| {generation:,.2f} "
+            f"| {grid_import:,.2f} "
+            f"| {coverage:.2f}% |"
         )
 
     best_scenario = max(
@@ -270,18 +271,32 @@ def create_comparison_fallback(data: dict) -> str:
         ),
     )
 
+    lowest_import_scenario = min(
+        scenarios,
+        key=lambda item: float(
+            item.get("annual_grid_import_kwh", 0)
+        ),
+    )
+
     lines.extend([
         "",
         (
-            f"{best_scenario['scenario_id']} has the highest "
-            f"solar coverage at "
-            f"{float(best_scenario['solar_coverage_pct']):.2f}%."
+            f"**Highest solar coverage:** "
+            f"{best_scenario['scenario_id']} "
+            f"({float(best_scenario['solar_coverage_pct']):.2f}%)."
+        ),
+        (
+            f"**Lowest grid imports:** "
+            f"{lowest_import_scenario['scenario_id']} "
+            f"({float(lowest_import_scenario['annual_grid_import_kwh']):,.2f} kWh)."
         ),
         "",
         "These results represent a hypothetical campus simulation.",
     ])
 
     return "\n".join(lines)
+
+
 
 
 def create_summary_fallback(data: dict) -> str:
@@ -545,7 +560,7 @@ Requirements:
                 )
 
         if question_type == "comparison":
-            fallback = create_comparison_fallback(data)
+            return create_comparison_fallback(data)
 
         elif question_type == "scenario_summary":
             fallback = create_summary_fallback(data)
