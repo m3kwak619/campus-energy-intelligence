@@ -40,6 +40,14 @@ COMPARISON_KEYWORDS = [
     "scenario comparison",
 ]
 
+PERFORMANCE_KEYWORDS = [
+    "performance",
+    "performing",
+    "how effective",
+    "energy efficiency",
+    "renewable energy effectiveness",
+]
+
 ANSWER_FORMAT = {
     "type": "object",
     "properties": {
@@ -93,7 +101,6 @@ def call_ai_model(messages: list) -> str:
             raise
 
         content = result["choices"][0]["message"]["content"]
-        print("OpenRouter raw content:", repr(content), flush=True)
 
         if isinstance(content, list):
             content = "".join(
@@ -150,6 +157,17 @@ def classify_question(user_message: str) -> dict:
                     scenario_id=scenario_id
                 ),
             }
+
+    is_performance_question = any(
+        keyword in message
+        for keyword in PERFORMANCE_KEYWORDS
+    )
+
+    if is_performance_question:
+        return {
+            "question_type": "energy_performance",
+            "data": get_energy_summary(),
+        }
 
     return {
         "question_type": "general",
@@ -259,6 +277,8 @@ def create_comparison_fallback(data: dict) -> str:
             f"solar coverage at "
             f"{float(best_scenario['solar_coverage_pct']):.2f}%."
         ),
+        "",
+        "These results represent a hypothetical campus simulation.",
     ])
 
     return "\n".join(lines)
@@ -285,7 +305,47 @@ def create_summary_fallback(data: dict) -> str:
         f"Annual demand: {demand:,.0f} kWh.\n"
         f"Annual solar generation: {generation:,.0f} kWh.\n"
         f"Annual grid imports: {grid_import:,.0f} kWh.\n"
-        f"Solar coverage: {coverage:.2f}%."
+        f"Solar coverage: {coverage:.2f}%.\n"
+        "These results represent a hypothetical campus simulation."
+    )
+
+
+def create_performance_fallback(data: dict) -> str:
+    """
+    Generate a deterministic renewable energy performance
+    assessment using the retrieved Python data.
+    """
+
+    scenario_id = data.get("scenario_id", "Unknown")
+
+    coverage = float(data.get("solar_coverage_pct", 0))
+    generation = float(
+        data.get("annual_solar_generation_kwh", 0)
+    )
+    grid_import = float(
+        data.get("annual_grid_import_kwh", 0)
+    )
+    demand = float(data.get("annual_demand_kwh", 0))
+
+    return (
+        f"## Renewable Energy Performance Assessment\n\n"
+        f"The {scenario_id} simulation reports solar coverage "
+        f"of {coverage:.2f}%. This means that solar generation "
+        f"used directly and energy discharged from battery storage "
+        f"supply {coverage:.2f}% of the modeled annual electricity "
+        f"demand.\n\n"
+        f"Annual solar generation is {generation:,.0f} kWh, "
+        f"while grid electricity imports are "
+        f"{grid_import:,.0f} kWh. The results indicate that "
+        f"the campus continues to rely substantially on grid "
+        f"electricity.\n\n"
+        f"Expanding solar capacity, evaluating battery storage, "
+        f"and improving energy efficiency could provide "
+        f"opportunities to increase renewable energy coverage.\n\n"
+        f"These results come from a hypothetical campus simulation, "
+        f"not actual university operations. A complete assessment "
+        f"would also require cost, emissions, reliability, and "
+        f"performance benchmark information."
     )
 
 
@@ -316,6 +376,10 @@ Requirements:
 - Identify the scenario with the lowest grid imports.
 - Explain the differences using only the supplied data.
 - Never invent, estimate, or modify numerical values.
+- Copy every numerical value exactly as provided in the JSON data.
+- Never recalculate, round, or approximate numerical values.
+- Use proper spacing between all words and after punctuation. Never concatenate adjacent words.
+- Preserve all decimal places and units exactly as supplied.
 - Never perform additional numerical calculations.
 - Distinguish solar generation from grid imports.
 - State that the dataset represents a hypothetical
@@ -326,6 +390,42 @@ Requirements:
 - Return only a JSON object with an "answer" field.
 - The answer field may contain Markdown formatting.
 """
+
+    elif question_type == "energy_performance":
+        system_prompt = """
+You are the AI energy management assistant for
+Campus Energy Intelligence.
+
+You receive annual energy performance data calculated
+by Python for a hypothetical university campus.
+
+Your task is to assess the campus's renewable energy
+performance based on the supplied simulation data.
+
+Requirements:
+- Answer whether the renewable energy performance
+  appears strong, moderate, or limited.
+- Support your assessment using the supplied
+  solar coverage percentage.
+- Explain what the solar coverage percentage means
+  for the campus's electricity demand.
+- Discuss the relationship between solar generation
+  and grid electricity imports.
+- Identify potential opportunities to improve
+  renewable energy coverage.
+- Do not invent targets, benchmarks, or numerical values.
+- Do not claim that the results represent the actual
+  University of Waterloo or any real campus.
+- Explain that this is a hypothetical simulation.
+- Acknowledge that a complete assessment would also
+  require information such as costs, emissions,
+  reliability, and performance benchmarks.
+- Keep the response concise and professional.
+- Do not include internal reasoning.
+- Return only a JSON object with an "answer" field.
+- The answer field may contain Markdown formatting.
+"""
+
     else:
         system_prompt = """
 You are the AI energy management assistant for
@@ -377,6 +477,9 @@ Your responsibilities:
 
         if question_type == "scenario_summary":
             return create_summary_fallback(data)
+
+        if question_type == "energy_performance":
+            return create_performance_fallback(data)
 
         return FALLBACK_MESSAGE
 
@@ -446,6 +549,9 @@ Requirements:
 
         elif question_type == "scenario_summary":
             fallback = create_summary_fallback(data)
+
+        elif question_type == "energy_performance":
+            fallback = create_performance_fallback(data)
 
         else:
             return FALLBACK_MESSAGE
