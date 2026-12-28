@@ -1,72 +1,49 @@
-
 """
 Campus Energy Intelligence API
 ==============================
 
-This module initializes the FastAPI application and registers
-the API routers used by the Campus Energy Intelligence project.
+Initializes the FastAPI application and registers the project API routers.
 
-Project Description:
-    Campus Energy Intelligence is an energy management simulation
-    for a hypothetical university campus.
+The application provides:
+    - Annual campus energy summaries.
+    - Solar generation scenario comparisons.
+    - Solar installation calculations.
+    - AI-powered energy analysis through a local Ollama model.
 
-    The application provides REST API endpoints for:
-        - Annual campus energy summaries.
-        - Solar generation scenario comparisons.
-        - Solar installation calculations.
-        - Battery storage and energy cost simulations.
-
-    All campus energy datasets are independently generated synthetic
-    data. No actual University of Waterloo operational data is used.
-
-Application Configuration:
-    Title:
-        Campus Energy Intelligence API
-
-    Version:
-        0.1.0
-
-API Routers:
-    - Energy Router:
-        Provides annual energy summaries and scenario comparisons.
-
-    - Solar Router:
-        Provides solar installation assumptions and calculations.
+All campus energy datasets are independently generated synthetic data.
+No actual University of Waterloo operational data is used.
 
 General Endpoints:
     GET /
         Confirms that the API application is running.
 
     GET /health
-        Returns a basic health status response.
+        Returns a basic application health status.
 
-Dependencies:
-    - FastAPI: Creates the web application and handles HTTP requests.
-    - Energy API router: Registers energy-related endpoints.
-    - Solar API router: Registers solar-related endpoints.
+API Routers:
+    - Energy: Energy summaries and scenario comparisons.
+    - Solar: Solar installation assumptions and calculations.
+    - Assistant: Natural-language energy analysis using Ollama.
 
 External References:
     FastAPI Documentation:
     https://fastapi.tiangolo.com/
-
-    Reference for application initialization, route registration,
-    and path operation definitions.
-
-Limitations:
-    The health endpoint provides a basic application-level status.
-    It does not independently verify database availability,
-    dataset integrity, or the health of external services.
 """
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from backend.app.api.solar import router as solar_router
 
 from backend.app.api.energy import router as energy_router
+from backend.app.api.solar import router as solar_router
+from backend.app.api.assistant import router as assistant_router
+
 
 app = FastAPI(
     title="Campus Energy Intelligence API",
-    description="Energy management simulation for a hypothetical university campus",
+    description=(
+        "Energy management simulation and AI assistant "
+        "for a hypothetical university campus"
+    ),
     version="0.1.0",
 )
 
@@ -82,13 +59,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Register API routes
+# Register API routes.
 app.include_router(energy_router)
 app.include_router(solar_router)
+app.include_router(assistant_router)
 
 
 @app.get("/")
 def home():
+    """Confirm that the API application is running."""
+
     return {
         "message": "Campus Energy Intelligence API is running!"
     }
@@ -96,6 +76,8 @@ def home():
 
 @app.get("/health")
 def health_check():
+    """Return the basic application health status."""
+
     return {
         "status": "healthy"
     }

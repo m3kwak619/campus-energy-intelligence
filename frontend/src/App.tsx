@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   BatteryCharging,
+  Bot,
   Building2,
   CircleDollarSign,
   Cloud,
@@ -24,6 +25,7 @@ import {
 } from "recharts";
 import "./App.css";
 import SolarCalculator from "./SolarCalculator";
+import Assistant from "./Assistant";
 
 // Backend API address.
 const API_BASE_URL = "http://127.0.0.1:8000";
@@ -57,7 +59,9 @@ function App() {
   const [error, setError] = useState("");
 
   // Track which dashboard page is currently selected.
-  const [activePage, setActivePage] = useState<"overview" | "solar">("overview");
+  const [activePage, setActivePage] = useState<
+  "overview" | "solar" | "assistant"
+  >("overview");
 
   // Retrieve energy summary and scenario comparison from FastAPI.
   useEffect(() => {
@@ -167,6 +171,14 @@ function App() {
             <span>Solar Analytics</span>
           </div>
 
+          <div
+            className={`nav-item ${activePage === "assistant" ? "active" : ""}`}
+            onClick={() => setActivePage("assistant")}
+          >
+            <Bot size={18} />
+            <span>AI Assistant</span>
+          </div>
+
           <div className="nav-item">
             <BatteryCharging size={18} />
             <span>Battery Storage</span>
@@ -200,7 +212,11 @@ function App() {
             <span>Workspace</span>
             <span className="breadcrumb-divider">/</span>
             <strong>
-              {activePage === "overview" ? "Overview" : "Solar Analytics"}
+              {activePage === "overview"
+                ? "Overview"
+                : activePage === "solar"
+                  ? "Solar Analytics"
+                  : "AI Assistant"}
             </strong>
           </div>
 
@@ -222,13 +238,17 @@ function App() {
               <h1>
                 {activePage === "overview"
                   ? "Campus Overview"
-                  : "Solar Analytics"}
+                  : activePage === "solar"
+                    ? "Solar Analytics"
+                    : "AI Assistant"}
               </h1>
-
+              
               <p className="page-description">
                 {activePage === "overview"
                   ? "Monitor energy demand, renewable generation, and campus energy performance."
-                  : "Estimate solar installation capacity, costs, energy savings, and payback periods."}
+                  : activePage === "solar"
+                    ? "Estimate solar installation capacity, costs, energy savings, and payback periods."
+                    : "Ask questions about campus energy performance using natural language."}
               </p>
             </div>
 
@@ -252,6 +272,8 @@ function App() {
           {/* Display the selected page. */}
           {activePage === "solar" ? (
             <SolarCalculator />
+          ) : activePage === "assistant" ? (
+            <Assistant />
           ) : (
             <>
               {error && <div className="error-banner">{error}</div>}

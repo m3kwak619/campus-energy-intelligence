@@ -1,0 +1,415 @@
+import json
+import re
+
+import ollama
+
+from backend.app.api.energy import (
+    compare_energy_scenarios,
+    get_energy_summary,
+)
+
+
+MODEL_NAME = "qwen3:4b"
+
+MODEL_OPTIONS = {
+    "temperature": 0.1,
+    "num_predict": 500,
+}
+
+FALLBACK_MESSAGE = (
+    "I retrieved the energy data, but I could not generate "
+    "a reliable explanation. Please try again."
+)
+
+SCENARIO_IDS = {"S001", "S002", "S003"}
+
+COMPARISON_KEYWORDS = [
+    "compare",
+    "comparison",
+    "all three",
+    "three scenarios",
+    "highest",
+    "lowest",
+    "best scenario",
+    "compare scenarios",
+    "which scenario",
+    "scenario comparison",
+]
+
+ANSWER_FORMAT = {
+    "type": "object",
+    "properties": {
+        "answer": {
+            "type": "string"
+        }
+    },
+    "required": ["answer"],
+}
+
+
+def classify_question(user_message: str) -> dict:
+    """
+    Identify the question type and retrieve the
+    corresponding data using existing Python functions.
+    """
+
+    message = user_message.lower()
+
+    is_comparison = any(
+        keyword in message
+        for keyword in COMPARISON_KEYWORDS
+    )
+
+    if is_comparison:
+        return {
+            "question_type": "comparison",
+            "data": compare_energy_scenarios(),
+        }
+
+    scenario_match = re.search(
+        r"\bS00[123]\b",
+        user_message,
+        re.IGNORECASE,
+    )
+
+    if scenario_match:
+        scenario_id = scenario_match.group(0).upper()
+
+        if scenario_id in SCENARIO_IDS:
+            return {
+                "question_type": "scenario_summary",
+                "data": get_energy_summary(
+                    scenario_id=scenario_id
+                ),
+            }
+
+    return {
+        "question_type": "general",
+        "data": None,
+    }
+
+
+def clean_response(answer: str) -> str:
+    """
+    Remove reasoning tags and extract the final answer
+    from nested JSON responses.
+    """
+
+    if not answer:
+        return ""
+
+    answer = answer.strip()
+
+    if "</think>" in answer:
+        answer = answer.rsplit("</think>", 1)[-1].strip()
+
+    answer = re.sub(
+        r"<think>.*?</think>",
+        "",
+        answer,
+        flags=re.DOTALL,
+    )
+
+    answer = answer.replace("<think>", "").strip()
+
+    for _ in range(3):
+        try:
+            parsed = json.loads(answer)
+
+        except (json.JSONDecodeError, TypeError):
+            break
+
+        if isinstance(parsed, dict):
+            answer = parsed.get("answer", "")
+        elif isinstance(parsed, str):
+            answer = parsed
+        else:
+            break
+
+        if not isinstance(answer, str):
+            return ""
+
+        answer = answer.strip()
+
+        if not answer:
+            return ""
+
+    answer = answer.replace(r"\|", "|")
+    
+    return answer.strip()
+
+
+def create_comparison_fallback(data: dict) -> str:
+    """
+    Generate a reliable response directly from Python data
+    if the language model fails to return a valid answer.
+    """
+
+    scenarios = data.get("scenarios", [])
+
+    if not scenarios:
+        return FALLBACK_MESSAGE
+
+    lines = [
+        "Solar Scenario Comparison:",
+        "",
+    ]
+
+    for scenario in scenarios:
+        scenario_id = scenario.get("scenario_id", "Unknown")
+
+        generation = float(
+            scenario.get("annual_solar_generation_kwh", 0)
+        )
+
+        grid_import = float(
+            scenario.get("annual_grid_import_kwh", 0)
+        )
+
+        coverage = float(
+            scenario.get("solar_coverage_pct", 0)
+        )
+
+        lines.append(
+            f"{scenario_id}: "
+            f"Solar generation: {generation:,.0f} kWh/year; "
+            f"Grid imports: {grid_import:,.0f} kWh/year; "
+            f"Solar coverage: {coverage:.2f}%."
+        )
+
+    best_scenario = max(
+        scenarios,
+        key=lambda item: float(
+            item.get("solar_coverage_pct", 0)
+        ),
+    )
+
+    lines.extend([
+        "",
+        (
+            f"{best_scenario['scenario_id']} has the highest "
+            f"solar coverage at "
+            f"{float(best_scenario['solar_coverage_pct']):.2f}%."
+        ),
+    ])
+
+    return "\n".join(lines)
+
+
+def create_summary_fallback(data: dict) -> str:
+    """
+    Generate a deterministic response for an individual scenario.
+    """
+
+    scenario_id = data.get("scenario_id", "Unknown")
+
+    demand = float(data.get("annual_demand_kwh", 0))
+    generation = float(
+        data.get("annual_solar_generation_kwh", 0)
+    )
+    grid_import = float(
+        data.get("annual_grid_import_kwh", 0)
+    )
+    coverage = float(data.get("solar_coverage_pct", 0))
+
+    return (
+        f"{scenario_id} Annual Energy Summary:\n"
+        f"Annual demand: {demand:,.0f} kWh.\n"
+        f"Annual solar generation: {generation:,.0f} kWh.\n"
+        f"Annual grid imports: {grid_import:,.0f} kWh.\n"
+        f"Solar coverage: {coverage:.2f}%."
+    )
+
+
+def generate_ai_answer(
+    user_message: str,
+    question_type: str,
+    data: dict,
+) -> str:
+    """
+    Ask Qwen3 to explain retrieved energy data.
+    The model does not select tools or calculate metrics.
+    """
+
+    if question_type == "comparison":
+        system_prompt = """
+You are the AI energy management assistant for
+Campus Energy Intelligence.
+
+You receive energy simulation data calculated by Python.
+
+Your task is to compare all scenarios in the supplied data.
+
+Requirements:
+- Include every scenario in the comparison.
+- Present each scenario's annual solar generation,
+  annual grid imports, and solar coverage.
+- Identify the scenario with the highest solar coverage.
+- Identify the scenario with the lowest grid imports.
+- Explain the differences using only the supplied data.
+- Never invent, estimate, or modify numerical values.
+- Never perform additional numerical calculations.
+- Distinguish solar generation from grid imports.
+- State that the dataset represents a hypothetical
+  campus simulation.
+- Use clear headings or bullet points.
+- Keep the response concise and professional.
+- Do not include internal reasoning.
+- Return only the requested JSON object.
+
+- The "answer" field must contain plain text with Markdown formatting.
+- Never return a JSON object or JSON string inside the "answer" field.
+- Complete every section before ending the response.
+"""
+    else:
+        system_prompt = """
+You are the AI energy management assistant for
+Campus Energy Intelligence.
+
+You receive energy simulation data that has already
+been calculated by Python.
+
+Your responsibilities:
+- Explain the supplied data clearly.
+- Answer the user's question directly.
+- Use only values present in the supplied data.
+- Never invent or estimate numerical values.
+- Never perform additional numerical calculations.
+- Distinguish solar generation from grid imports.
+- Explain that the dataset represents a hypothetical
+  campus simulation when relevant.
+- Keep the response concise and professional.
+- Do not include internal reasoning.
+- Return only the requested JSON object.
+
+- The "answer" field must contain plain text with Markdown formatting.
+- Never return a JSON object or JSON string inside the "answer" field.
+- Complete every section before ending the response.
+"""
+
+    context = {
+        "question_type": question_type,
+        "user_question": user_message,
+        "energy_data": data,
+    }
+
+    response = ollama.chat(
+        model=MODEL_NAME,
+        messages=[
+            {
+                "role": "system",
+                "content": system_prompt,
+            },
+            {
+                "role": "user",
+                "content": (
+                    "Explain the following retrieved energy data.\n\n"
+                    + json.dumps(context, default=float)
+                ),
+            },
+        ],
+        think=False,
+        format=ANSWER_FORMAT,
+        options=MODEL_OPTIONS,
+    )
+
+    raw_answer = response.message.content or ""
+    answer = clean_response(raw_answer)
+
+    if not answer:
+        return FALLBACK_MESSAGE
+
+    return answer
+
+
+
+def chat_with_assistant(user_message: str) -> str:
+    """
+    Main entry point for the AI assistant.
+
+    General questions are answered directly by Qwen3.
+    Numerical questions retrieve simulation data through Python
+    before asking Qwen3 to explain the results.
+    """
+
+    try:
+        result = classify_question(user_message)
+
+        question_type = result["question_type"]
+        data = result["data"]
+
+        if question_type == "general":
+            try:
+                response = ollama.chat(
+                    model=MODEL_NAME,
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": """
+                            You are the AI energy management assistant
+                            for Campus Energy Intelligence.
+
+                            Answer general questions about energy management,
+                            solar power, battery storage, microgrids, and
+                            sustainability.
+
+                            Requirements:
+                            - Answer the user's question directly.
+                            - Provide clear and technically accurate explanations.
+                            - Keep responses concise and professional.
+                            - Do not invent campus-specific simulation results.
+                            - Do not claim that hypothetical data represents
+                            actual campus operations.
+                            - Do not include internal reasoning.
+                            - Return only a JSON object with an "answer" field.
+                            """,
+                        },
+                        {
+                            "role": "user",
+                            "content": user_message,
+                        },
+                    ],
+                    think=False,
+                    format=ANSWER_FORMAT,
+                    options=MODEL_OPTIONS,
+                )
+
+                answer = clean_response(
+                    response.message.content or ""
+                )
+
+                return answer if answer else (
+                    "I could not generate a reliable answer. "
+                    "Please try rephrasing your question."
+                )
+
+            except Exception:
+                return (
+                    "The AI assistant could not answer your "
+                    "question right now. Please try again."
+                )
+
+        if question_type == "comparison":
+            fallback = create_comparison_fallback(data)
+
+        elif question_type == "scenario_summary":
+            fallback = create_summary_fallback(data)
+
+        else:
+            return FALLBACK_MESSAGE
+
+        try:
+            return generate_ai_answer(
+                user_message=user_message,
+                question_type=question_type,
+                data=data,
+            )
+
+        except Exception:
+            return fallback
+
+    except Exception:
+        return (
+            "I encountered an error while retrieving the "
+            "energy simulation data. Please try again."
+        )
