@@ -6,7 +6,9 @@
 
 Campus Energy Intelligence is an energy management and microgrid simulation platform developed for a hypothetical university campus.
 
-The platform analyzes synthetic electricity demand and solar generation data, compares renewable energy scenarios, and provides natural-language insights through an AI assistant powered by a locally hosted Qwen3 model.
+The platform analyzes synthetic electricity demand and solar generation data, compares renewable energy scenarios, and provides natural-language insights through an AI assistant.
+
+The application uses a Python-based backend for energy calculations and simulation data retrieval, while AI-generated explanations are powered by OpenRouter in the cloud deployment and Ollama for local development.
 
 ## Live Demo
 
@@ -14,9 +16,7 @@ The platform analyzes synthetic electricity demand and solar generation data, co
 - **Backend API:** https://campus-energy-intelligence-api.onrender.com
 - **API Documentation:** https://campus-energy-intelligence-api.onrender.com/docs
 
-Note: The backend is hosted on Render's free tier and may take approximately 50 seconds to respond after periods of inactivity.
-
-The AI assistant currently depends on a locally hosted Ollama model and requires additional configuration to operate in the cloud deployment environment.
+**Deployment Note:** The backend is hosted on Render's free tier and may take approximately 50 seconds to respond after periods of inactivity due to service spin-down.
 
 ## Features
 
@@ -32,22 +32,24 @@ The AI assistant currently depends on a locally hosted Ollama model and requires
 - Interactive solar installation calculator for estimating system capacity, energy generation, installation costs, and payback period
 
 ### AI Energy Assistant
-- Natural-language questions about campus energy performance
+- Natural-language questions about energy management and campus energy performance
 - Retrieval of simulation data through Python backend services
 - Automated comparison of multiple energy scenarios
-- AI-generated explanations using a locally hosted Qwen3 model
+- AI-generated explanations based on retrieved simulation data
 - Markdown-formatted responses, including tables and lists
+- OpenRouter integration for cloud-based AI responses
+- Local Ollama integration for development environments without an OpenRouter API key
 
 ## Technology Stack
 
-**Backend**
+### Backend
 - Python
 - FastAPI
 - Pandas
 - NumPy
 - Pytest
 
-**Frontend**
+### Frontend
 - React
 - TypeScript
 - Vite
@@ -55,14 +57,28 @@ The AI assistant currently depends on a locally hosted Ollama model and requires
 - React Markdown
 - remark-gfm
 
-**AI**
-- Ollama
-- Qwen3 4B
+### AI
+- OpenRouter API (`openrouter/free`) for cloud-based inference
+- Ollama for local inference
+- Qwen3 4B for local development
 
-**Deployment**
+### Deployment
 - Vercel (Frontend)
 - Render (Backend)
 - GitHub (Version Control)
+
+## AI Assistant Architecture
+
+The AI assistant uses a retrieval-first approach to provide insights based on the campus simulation data.
+
+1. **Question Classification:** Incoming questions are classified into general knowledge, individual scenario, or scenario comparison queries.
+2. **Data Retrieval:** Python backend services retrieve the relevant simulation metrics and scenario data.
+3. **AI Response Generation:** The retrieved information is passed to the configured AI model to generate natural-language explanations.
+4. **Response Formatting:** Responses are processed and returned in a Markdown-compatible format.
+
+For cloud deployment, the backend uses the OpenRouter API with the `openrouter/free` model router. For local development, the application falls back to Ollama when an OpenRouter API key is not configured.
+
+The OpenRouter API key is configured through the backend environment variable `OPENROUTER_API_KEY` and is not exposed in frontend code.
 
 ## Simulation Dataset
 
@@ -85,9 +101,10 @@ No actual University of Waterloo operational data is used.
 ```text
 campus-energy-intelligence/
 ├── backend/
-│   └── app/
-│       ├── api/
-│       └── services/
+│   ├── app/
+│   │   ├── api/
+│   │   └── services/
+│   └── tests/
 ├── data/
 │   ├── processed/
 │   └── synthetic/
@@ -100,6 +117,6 @@ campus-energy-intelligence/
 
 ## Project Status
 
-The application is deployed with a functional energy dashboard, solar analytics, scenario comparisons, and a collapsible navigation sidebar.
+The application is deployed with a functional energy management dashboard, solar analytics, scenario comparisons, interactive solar calculator, and AI-powered assistant.
 
-The AI assistant is implemented for local use with Ollama. Cloud deployment of the AI functionality remains subject to additional model-hosting configuration.
+The backend API and frontend are deployed independently, with the frontend communicating with the FastAPI backend through API requests.

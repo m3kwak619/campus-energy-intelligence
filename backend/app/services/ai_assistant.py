@@ -1,5 +1,7 @@
 import json
+import os
 import re
+import urllib.request
 
 import ollama
 
@@ -10,6 +12,8 @@ from backend.app.api.energy import (
 
 
 MODEL_NAME = "qwen3:4b"
+OPENROUTER_MODEL = "openrouter/free"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 MODEL_OPTIONS = {
     "temperature": 0.1,
@@ -45,6 +49,61 @@ ANSWER_FORMAT = {
     },
     "required": ["answer"],
 }
+
+
+def call_ai_model(messages: list) -> str:
+    """
+    Use OpenRouter in cloud deployments.
+    Use local Ollama when no OpenRouter API key is configured.
+    """
+
+    api_key = os.getenv("OPENROUTER_API_KEY")
+
+    if api_key:
+        payload = {
+            "model": OPENROUTER_MODEL,
+            "messages": messages,
+            "temperature": MODEL_OPTIONS["temperature"],
+            "max_tokens": MODEL_OPTIONS["num_predict"],
+        }
+
+        request = urllib.request.Request(
+            OPENROUTER_URL,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": (
+                    "https://campus-energy-intelligence-kappa.vercel.app"
+                ),
+                "X-Title": "Campus Energy Intelligence",
+            },
+            method="POST",
+        )
+
+        with urllib.request.urlopen(request, timeout=90) as response:
+            result = json.loads(response.read().decode("utf-8"))
+
+        content = result["choices"][0]["message"]["content"]
+
+        if isinstance(content, list):
+            content = "".join(
+                item.get("text", "")
+                for item in content
+                if isinstance(item, dict)
+            )
+
+        return content or ""
+
+    response = ollama.chat(
+        model=MODEL_NAME,
+        messages=messages,
+        think=False,
+        format=ANSWER_FORMAT,
+        options=MODEL_OPTIONS,
+    )
+
+    return response.message.content or ""
 
 
 def classify_question(user_message: str) -> dict:
@@ -135,7 +194,7 @@ def clean_response(answer: str) -> str:
             return ""
 
     answer = answer.replace(r"\|", "|")
-    
+
     return answer.strip()
 
 
@@ -227,7 +286,7 @@ def generate_ai_answer(
     data: dict,
 ) -> str:
     """
-    Ask Qwen3 to explain retrieved energy data.
+    Ask the configured AI model to explain retrieved energy data.
     The model does not select tools or calculate metrics.
     """
 
@@ -255,11 +314,8 @@ Requirements:
 - Use clear headings or bullet points.
 - Keep the response concise and professional.
 - Do not include internal reasoning.
-- Return only the requested JSON object.
-
-- The "answer" field must contain plain text with Markdown formatting.
-- Never return a JSON object or JSON string inside the "answer" field.
-- Complete every section before ending the response.
+- Return only a JSON object with an "answer" field.
+- The answer field may contain Markdown formatting.
 """
     else:
         system_prompt = """
@@ -280,11 +336,8 @@ Your responsibilities:
   campus simulation when relevant.
 - Keep the response concise and professional.
 - Do not include internal reasoning.
-- Return only the requested JSON object.
-
-- The "answer" field must contain plain text with Markdown formatting.
-- Never return a JSON object or JSON string inside the "answer" field.
-- Complete every section before ending the response.
+- Return only a JSON object with an "answer" field.
+- The answer field may contain Markdown formatting.
 """
 
     context = {
@@ -293,27 +346,20 @@ Your responsibilities:
         "energy_data": data,
     }
 
-    response = ollama.chat(
-        model=MODEL_NAME,
-        messages=[
-            {
-                "role": "system",
-                "content": system_prompt,
-            },
-            {
-                "role": "user",
-                "content": (
-                    "Explain the following retrieved energy data.\n\n"
-                    + json.dumps(context, default=float)
-                ),
-            },
-        ],
-        think=False,
-        format=ANSWER_FORMAT,
-        options=MODEL_OPTIONS,
-    )
+    raw_answer = call_ai_model([
+        {
+            "role": "system",
+            "content": system_prompt,
+        },
+        {
+            "role": "user",
+            "content": (
+                "Explain the following retrieved energy data.\n\n"
+                + json.dumps(context, default=float)
+            ),
+        },
+    ])
 
-    raw_answer = response.message.content or ""
     answer = clean_response(raw_answer)
 
     if not answer:
@@ -322,14 +368,13 @@ Your responsibilities:
     return answer
 
 
-
 def chat_with_assistant(user_message: str) -> str:
     """
     Main entry point for the AI assistant.
 
-    General questions are answered directly by Qwen3.
+    General questions are answered directly by the configured AI model.
     Numerical questions retrieve simulation data through Python
-    before asking Qwen3 to explain the results.
+    before asking the model to explain the results.
     """
 
     try:
@@ -340,43 +385,35 @@ def chat_with_assistant(user_message: str) -> str:
 
         if question_type == "general":
             try:
-                response = ollama.chat(
-                    model=MODEL_NAME,
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": """
-                            You are the AI energy management assistant
-                            for Campus Energy Intelligence.
+                raw_answer = call_ai_model([
+                    {
+                        "role": "system",
+                        "content": """
+You are the AI energy management assistant
+for Campus Energy Intelligence.
 
-                            Answer general questions about energy management,
-                            solar power, battery storage, microgrids, and
-                            sustainability.
+Answer general questions about energy management,
+solar power, battery storage, microgrids, and
+sustainability.
 
-                            Requirements:
-                            - Answer the user's question directly.
-                            - Provide clear and technically accurate explanations.
-                            - Keep responses concise and professional.
-                            - Do not invent campus-specific simulation results.
-                            - Do not claim that hypothetical data represents
-                            actual campus operations.
-                            - Do not include internal reasoning.
-                            - Return only a JSON object with an "answer" field.
-                            """,
-                        },
-                        {
-                            "role": "user",
-                            "content": user_message,
-                        },
-                    ],
-                    think=False,
-                    format=ANSWER_FORMAT,
-                    options=MODEL_OPTIONS,
-                )
+Requirements:
+- Answer the user's question directly.
+- Provide clear and technically accurate explanations.
+- Keep responses concise and professional.
+- Do not invent campus-specific simulation results.
+- Do not claim that hypothetical data represents
+  actual campus operations.
+- Do not include internal reasoning.
+- Return only a JSON object with an "answer" field.
+""",
+                    },
+                    {
+                        "role": "user",
+                        "content": user_message,
+                    },
+                ])
 
-                answer = clean_response(
-                    response.message.content or ""
-                )
+                answer = clean_response(raw_answer)
 
                 return answer if answer else (
                     "I could not generate a reliable answer. "
