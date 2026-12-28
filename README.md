@@ -6,19 +6,30 @@
 
 Campus Energy Intelligence is an energy management and microgrid simulation platform developed for a hypothetical university campus.
 
-The platform analyzes synthetic electricity demand and solar generation data, compares renewable energy scenarios, and provides natural-language insights through a locally hosted AI assistant.
+The platform analyzes synthetic electricity demand and solar generation data, compares renewable energy scenarios, and provides natural-language insights through an AI assistant powered by a locally hosted Qwen3 model.
+
+## Live Demo
+
+- **Frontend:** https://campus-energy-intelligence-kappa.vercel.app
+- **Backend API:** https://campus-energy-intelligence-api.onrender.com
+- **API Documentation:** https://campus-energy-intelligence-api.onrender.com/docs
+
+Note: The backend is hosted on Render's free tier and may take approximately 50 seconds to respond after periods of inactivity.
+
+The AI assistant currently depends on a locally hosted Ollama model and requires additional configuration to operate in the cloud deployment environment.
 
 ## Features
 
 ### Energy Management Dashboard
 - Campus-wide energy performance overview
-- Building-level electricity demand analysis
-- Energy consumption visualization
+- Annual electricity demand and grid consumption metrics
+- Solar generation and coverage indicators
 
 ### Solar Analytics
 - Solar installation capacity and generation analysis
 - Annual solar generation and grid import comparisons
 - Solar coverage calculations across multiple scenarios
+- Interactive solar installation calculator for estimating system capacity, energy generation, installation costs, and payback period
 
 ### AI Energy Assistant
 - Natural-language questions about campus energy performance
@@ -48,6 +59,11 @@ The platform analyzes synthetic electricity demand and solar generation data, co
 - Ollama
 - Qwen3 4B
 
+**Deployment**
+- Vercel (Frontend)
+- Render (Backend)
+- GitHub (Version Control)
+
 ## Simulation Dataset
 
 The platform uses independently generated synthetic datasets representing a hypothetical university campus.
@@ -72,6 +88,9 @@ campus-energy-intelligence/
 │   └── app/
 │       ├── api/
 │       └── services/
+├── data/
+│   ├── processed/
+│   └── synthetic/
 ├── frontend/
 │   └── src/
 ├── scripts/
@@ -81,6 +100,6 @@ campus-energy-intelligence/
 
 ## Project Status
 
-Under active development.
+The application is deployed with a functional energy dashboard, solar analytics, scenario comparisons, and a collapsible navigation sidebar.
 
-Current implementation includes the energy dashboard, solar analytics, scenario comparisons, and a locally hosted AI assistant.
+The AI assistant is implemented for local use with Ollama. Cloud deployment of the AI functionality remains subject to additional model-hosting configuration.
