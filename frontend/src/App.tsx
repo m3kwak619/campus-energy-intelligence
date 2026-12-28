@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Activity,
-  BatteryCharging,
   Bot,
-  Building2,
-  CircleDollarSign,
   Cloud,
   Factory,
   LayoutDashboard,
@@ -28,7 +25,8 @@ import SolarCalculator from "./SolarCalculator";
 import Assistant from "./Assistant";
 
 // Backend API address.
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 
 // Types for data returned by the FastAPI backend.
 interface EnergySummary {
@@ -57,10 +55,11 @@ function App() {
   const [selectedScenario, setSelectedScenario] = useState("S002");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
 
   // Track which dashboard page is currently selected.
   const [activePage, setActivePage] = useState<
-  "overview" | "solar" | "assistant"
+    "overview" | "solar" | "assistant"
   >("overview");
 
   // Retrieve energy summary and scenario comparison from FastAPI.
@@ -86,7 +85,6 @@ function App() {
 
         setSummary(summaryData);
 
-        // Support either a direct array or an object containing scenarios.
         setScenarios(
           Array.isArray(comparisonData)
             ? comparisonData
@@ -139,7 +137,9 @@ function App() {
     : [];
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell ${sidebarOpen ? "" : "sidebar-collapsed"}`}
+    >
       {/* Sidebar navigation */}
       <aside className="sidebar">
         <div className="brand">
@@ -178,21 +178,6 @@ function App() {
             <Bot size={18} />
             <span>AI Assistant</span>
           </div>
-
-          <div className="nav-item">
-            <BatteryCharging size={18} />
-            <span>Battery Storage</span>
-          </div>
-
-          <div className="nav-item">
-            <Building2 size={18} />
-            <span>Buildings</span>
-          </div>
-
-          <div className="nav-item">
-            <CircleDollarSign size={18} />
-            <span>Cost Analysis</span>
-          </div>
         </div>
 
         <div className="sidebar-bottom">
@@ -208,7 +193,18 @@ function App() {
       <main className="main-content">
         <header className="topbar">
           <div className="breadcrumb">
-            <Menu size={18} />
+            <button
+              type="button"
+              className="menu-toggle"
+              onClick={() => setSidebarOpen((previous) => !previous)}
+              aria-label={
+                sidebarOpen ? "Collapse sidebar" : "Expand sidebar"
+              }
+              aria-expanded={sidebarOpen}
+            >
+              <Menu size={18} />
+            </button>
+
             <span>Workspace</span>
             <span className="breadcrumb-divider">/</span>
             <strong>
@@ -242,7 +238,7 @@ function App() {
                     ? "Solar Analytics"
                     : "AI Assistant"}
               </h1>
-              
+
               <p className="page-description">
                 {activePage === "overview"
                   ? "Monitor energy demand, renewable generation, and campus energy performance."
@@ -252,14 +248,15 @@ function App() {
               </p>
             </div>
 
-            {/* Scenario selector is only needed on the overview page. */}
             {activePage === "overview" && (
               <div className="scenario-selector">
                 <label htmlFor="scenario">SOLAR SCENARIO</label>
                 <select
                   id="scenario"
                   value={selectedScenario}
-                  onChange={(event) => setSelectedScenario(event.target.value)}
+                  onChange={(event) =>
+                    setSelectedScenario(event.target.value)
+                  }
                 >
                   <option value="S001">500 kW Capacity</option>
                   <option value="S002">1,000 kW Capacity</option>
