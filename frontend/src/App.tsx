@@ -325,7 +325,15 @@ function App() {
                       {scenarios.length > 0 ? (
                         <div className="chart-container">
                           <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={scenarios}>
+                            <AreaChart
+                              data={scenarios}
+                              margin={{
+                                top: 10,
+                                right: 15,
+                                bottom: 10,
+                                left: 5,
+                              }}
+                            >
                               <defs>
                                 <linearGradient
                                   id="solarGradient"
@@ -360,9 +368,15 @@ function App() {
                               />
 
                               <YAxis
+                                width={85}
                                 stroke="#8291a8"
                                 tickLine={false}
                                 axisLine={false}
+                                tick={{ fontSize: 12 }}
+                                tickMargin={8}
+                                tickFormatter={(value: number) =>
+                                  formatEnergy(value)
+                                }
                               />
 
                               <Tooltip
@@ -371,6 +385,10 @@ function App() {
                                   border: "1px solid #34445a",
                                   borderRadius: 10,
                                 }}
+                                formatter={(value) => [
+                                  `${formatEnergy(Number(value))} kWh`,
+                                  "Solar Generation",
+                                ]}
                               />
 
                               <Area
